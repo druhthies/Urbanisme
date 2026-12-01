@@ -6,18 +6,8 @@
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
     
-    # NE PAS rediriger les requêtes vers des fichiers PHP existants
-    RewriteCond %{REQUEST_FILENAME} !\.php$
-    
-    # Rediriger /api/* vers /api/index.php (sauf si c'est déjà index.php)
-    RewriteCond %{REQUEST_FILENAME} !^.*index\.php$
-    RewriteRule ^api/(.*)$ /api/index.php?%{QUERY_STRING} [QSA,L]
-    
-    # Rediriger racine vers index.html si aucun fichier ne correspond
-    RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteCond %{REQUEST_URI} !^/api/
-    RewriteRule ^(.*)$ /index.html [QSA,L]
+    # Rediriger les requêtes /api/* vers /api/index.php
+    RewriteRule ^api/(.*)$ /api/index.php [QSA,L]
 </IfModule>
 
 # DirectoryIndex - Servir index.html par défaut

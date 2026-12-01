@@ -929,6 +929,18 @@
 
   </div>
 
+  <!-- RECHERCHE GLOBALE DE DOSSIER -->
+  <div style="position:relative; max-width:520px; margin:0 0 16px 0;">
+    <div class="search-wrap">
+      <span class="search-icon">🔍</span>
+      <input type="text" id="global_search_input" placeholder="Rechercher : N° dossier, requérant, téléphone, parcelle, commune..." autocomplete="off"
+        oninput="rechercheGlobale(this.value)"
+        onfocus="rechercheGlobale(this.value)"
+        onkeydown="if(event.key==='Escape'){this.value='';fermerRechercheGlobale();}">
+    </div>
+    <div id="global_search_results" style="display:none; position:absolute; top:100%; left:0; right:0; margin-top:4px; background:#fff; border:1px solid var(--border); border-radius:var(--radius); box-shadow:0 8px 24px rgba(0,0,0,.12); max-height:340px; overflow-y:auto; z-index:50;"></div>
+  </div>
+
   <!-- VUE SAISIE -->
   <div id="view-saisie">
     <div class="card">
@@ -937,7 +949,7 @@
         <div class="section-label">Identification</div>
         <div class="grid g3">
           <div class="field"><label>N° ORDRE</label><input type="text" id="ordre"></div>
-          <div class="field"><label>N° DOSSIER <span class="req">*</span></label><input type="text" id="num_dossier"></div>
+          <div class="field"><label>N° DOSSIER <span class="req">*</span></label><input type="text" id="num_dossier" oninput="autoChargerParNumDossier(this.value, event)" onkeydown="if(event.key==='Enter'){event.preventDefault();autoChargerParNumDossier(this.value, null, true);}"></div>
           <div class="field"><label>Date d'introduction</label><input type="date" id="date_intro"></div>
         </div>
         <div class="grid g3">
@@ -1030,7 +1042,7 @@
         </div>
         <div class="section-label">Suivi dossier</div>
         <div class="grid g2">
-          <div class="field"><label>SITUATION DOSSIER</label><select id="situation_dossier"><option value="">-- Sélection --</option><option>EN INSTRUCTION</option><option>EN ATTENTE</option><option>COMPLETE</option><option>ARRETE</option><option>REJETE</option><option>INCOMPLETE</option><option>QUITTANCE NON PAYEE</option><option>EN SIGNATURE</option></select></div>
+          <div class="field"><label>SITUATION DOSSIER</label><select id="situation_dossier" onchange="marquerSituationManuelle()"><option value="">-- Sélection --</option><option>EN INSTRUCTION</option><option>EN ATTENTE</option><option>COMPLETE</option><option>ARRETE</option><option>REJETE</option><option>INCOMPLETE</option><option>QUITTANCE NON PAYEE</option><option>EN SIGNATURE</option></select></div>
           <div class="field"><label>DATE TRANSMISSION</label><input type="date" id="date_transmission"></div>
         </div>
         <div class="grid g3">
@@ -1072,8 +1084,10 @@
               <option value="sapeur">SAPEURS POMPIERS</option>
               <option value="ageroute">AGEROUTE</option>
               <option value="environnement">ENVIRONNEMENT</option>
+              <option value="onas">ONAS</option>
               <option value="snhlm">SN HLM</option>
               <option value="tourisme">TOURISME</option>
+              <option value="sousprefet">SOUS-PRÉFET</option>
             </select>
             <button class="btn btn-outline" onclick="ajouterAvis()">➕ Ajouter avis</button>
           </div>
@@ -1175,6 +1189,14 @@
     <div class="card">
       <div class="card-header"><div class="card-header-icon">📊</div><div class="card-header-text"><h2>Dashboard</h2><p>Analyse complète des dossiers </p></div></div>
       <div class="card-body">
+        <!-- RAPPORT D'ACTIVITÉ : affiché uniquement à la demande -->
+        <div style="display:flex; justify-content:flex-end; margin-bottom:16px;">
+          <button type="button" class="btn btn-outline" onclick="ouvrirRapportPeriode()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="14" y2="17"/></svg>
+            Rapport d'activité
+          </button>
+        </div>
+
         <!-- Indicateurs clés -->
         <div class="key-stats" id="key-stats-container"></div>
         
@@ -2512,6 +2534,9 @@
     cacherLienDossierPhysique();
     // Laisser le champ N° ORDRE vide pour saisie manuelle ou génération automatique à l'enregistrement
     if(document.getElementById('ordre')) document.getElementById('ordre').value = '';
+    // Nouveau dossier : les 4 avis obligatoires en « En attente »
+    assurerAvisObligatoires();
+    memoriserEtatAvis();
   }
 
   function afficherLienDossierPhysique(path) {
@@ -2710,8 +2735,10 @@
     sapeur: 'SAPEURS POMPIERS',
     ageroute: 'AGEROUTE',
     environnement: 'ENVIRONNEMENT',
+    onas: 'ONAS',
     snhlm: 'SN HLM',
-    tourisme: 'TOURISME'
+    tourisme: 'TOURISME',
+    sousprefet: 'SOUS-PRÉFET'
   };
 
   function normalizeServiceKey(serviceName) {
@@ -2732,16 +2759,21 @@
       sapeur: ['sapeur', 'sapeurpompier', 'sapeurpompiers', 'pompiers'],
       ageroute: ['ageroute'],
       environnement: ['environnement', 'env', 'environment'],
+      onas: ['onas'],
       snhlm: ['snhlm'],
-      tourisme: ['tourisme']
+      tourisme: ['tourisme'],
+      sousprefet: ['sousprefet', 'souspréfet', 'sous-prefet', 'sous-préfet', 'souspref']
     };
 
     return aliases[normalizeServiceKey(serviceKey)] || [normalizeServiceKey(serviceKey)];
   }
 
-  function ajouterAvis() {
+  // Les 4 avis obligatoires pour chaque dossier (créés automatiquement en « En attente »)
+  const AVIS_OBLIGATOIRES = ['cadastre', 'hygiene', 'domaine', 'urbanisme'];
+
+  function ajouterAvis(serviceForce, silencieux, valeurDefaut) {
     const selector = document.getElementById('avis_selector');
-    const service = selector.value;
+    const service = (typeof serviceForce === 'string' && serviceForce) ? serviceForce : selector.value;
     
     if (!service) {
       toast('Veuillez sélectionner un service', 'warning');
@@ -2750,7 +2782,7 @@
     
     // Vérifier si l'avis existe déjà
     if (document.getElementById('avis_' + service)) {
-      toast('Cet avis est déjà ajouté', 'warning');
+      if (!silencieux) toast('Cet avis est déjà ajouté', 'warning');
       return;
     }
     
@@ -2777,11 +2809,26 @@
     
     container.appendChild(avisField);
     
-    // Remettre le sélecteur à vide
-    selector.value = '';
+    // Remettre le sélecteur à vide (seulement pour un ajout manuel)
+    if (!serviceForce) selector.value = '';
+
+    if (valeurDefaut) document.getElementById('avis_' + service).value = valeurDefaut;
     
     handleAvisSelectionChange(service);
-    toast('Avis ajouté', 'success');
+    if (!silencieux) toast('Avis ajouté', 'success');
+  }
+
+  // Crée les avis obligatoires manquants (En attente) et retire leur bouton de suppression
+  function assurerAvisObligatoires() {
+    const container = document.getElementById('avis_container');
+    if (!container) return;
+    AVIS_OBLIGATOIRES.forEach(service => {
+      if (!document.getElementById('avis_' + service)) {
+        ajouterAvis(service, true, 'En attente');
+      }
+      const btn = document.querySelector('#avis_card_' + service + ' .avis-remove-btn');
+      if (btn) btn.style.display = 'none';
+    });
   }
   
   function handleAvisSelectionChange(service) {
@@ -2789,7 +2836,13 @@
     const select = document.getElementById('avis_' + service);
     const card = document.getElementById('avis_card_' + service);
     if (!noteWrap || !select) return;
-    noteWrap.style.display = select.value === 'Defavorable' ? 'flex' : 'none';
+    // Sous-préfet : il rédige toujours son avis ; autres services : motif seulement si Défavorable
+    const estSousPrefet = service === 'sousprefet';
+    noteWrap.style.display = (estSousPrefet || select.value === 'Defavorable') ? 'flex' : 'none';
+    const noteLabel = noteWrap.querySelector('label');
+    const noteInput = noteWrap.querySelector('input');
+    if (noteLabel) noteLabel.textContent = estSousPrefet ? 'Avis du sous-préfet' : 'Motif / commentaire';
+    if (noteInput) noteInput.placeholder = estSousPrefet ? "Avis rédigé par le sous-préfet" : "Motif ou détail de l'avis du service";
     // Badge favorable + œil
     const oldBadge = card && card.querySelector('.avis-favorable-badge');
     if (oldBadge) oldBadge.remove();
@@ -2806,6 +2859,10 @@
   }
   
   function supprimerAvis(service) {
+    if (AVIS_OBLIGATOIRES.includes(service)) {
+      toast('Cet avis est obligatoire pour chaque dossier', 'warning');
+      return;
+    }
     const card = document.getElementById('avis_card_' + service);
     if (card) {
       card.remove();
@@ -2836,6 +2893,15 @@
     return avis;
   }
 
+  // Suivi pour la situation automatique (voir enregistrerDossier)
+  let avisSnapshot = '';
+  let situationChoisieManuellement = false;
+  function memoriserEtatAvis() {
+    avisSnapshot = JSON.stringify(getAvisForm());
+    situationChoisieManuellement = false;
+  }
+  function marquerSituationManuelle() { situationChoisieManuellement = true; }
+
   function allAvisFavorables(avis) {
     const avisKeys = Object.keys(avis).filter(key => key.startsWith('avis_') && !key.endsWith('_reason'));
     if (avisKeys.length === 0) return false;
@@ -2845,7 +2911,35 @@
   function toast(msg, type='info') { const t=document.getElementById('toast'); t.textContent=msg; t.className='show '+type; clearTimeout(t._timer); t._timer=setTimeout(()=>t.className='',2500); }
   async function enregistrerDossier() {
     const d = getDossierForm();
+    assurerAvisObligatoires();
     const avis = getAvisForm();
+
+    // Mise à jour automatique de la situation du dossier selon les avis des services.
+    // Elle ne se déclenche QUE si les avis ont changé depuis l'ouverture du dossier
+    // et si l'utilisateur n'a pas choisi lui-même une situation : un choix manuel
+    // (COMPLETE, INCOMPLETE, ARRETE...) n'est donc jamais écrasé.
+    //  - un avis Défavorable sur un service  -> REJETE
+    //  - TOUS les avis Favorable             -> EN SIGNATURE
+    (function appliquerSituationAutomatique() {
+      if (situationChoisieManuellement) return;
+      if (JSON.stringify(avis) === avisSnapshot) return;
+      const avisKeys = Object.keys(avis).filter(k => k.startsWith('avis_') && !k.endsWith('_reason'));
+      const auMoinsUnDefavorable = avisKeys.some(k => avis[k] === 'Defavorable');
+      const situationActuelle = String(d.situation_dossier || '').toUpperCase();
+
+      let nouvelleSituation = null;
+      if (auMoinsUnDefavorable) {
+        nouvelleSituation = 'REJETE';
+      } else if (allAvisFavorables(avis) && !['REJETE', 'ARRETE', 'COMPLETE'].includes(situationActuelle)) {
+        nouvelleSituation = 'EN SIGNATURE';
+      }
+
+      if (nouvelleSituation && d.situation_dossier !== nouvelleSituation) {
+        d.situation_dossier = nouvelleSituation;
+        const selSituation = document.getElementById('situation_dossier');
+        if (selSituation) selSituation.value = nouvelleSituation;
+      }
+    })();
 
     // Auto-générer num_dossier au format N°/ANNEE/DRUH/TH/nss si vide
     // L'année utilisée est celle de la date d'introduction saisie dans le formulaire
@@ -2964,8 +3058,8 @@
       
       // Champs à ignorer dans l'historique (avis et suivi)
       const fieldsToIgnore = [
-        'avis_urbanisme', 'avis_cadastre', 'avis_domaine', 'avis_hygiene', 'avis_mairie',
-        'avis_sapeur', 'avis_ageroute', 'avis_snhlm', 'avis_tourisme',
+        'avis_urbanisme', 'avis_cadastre', 'avis_domaine', 'avis_hygiene', 'avis_mairie', 'avis_sousprefet',
+        'avis_sapeur', 'avis_ageroute', 'avis_snhlm', 'avis_tourisme', 'avis_onas',
         'situation_dossier', 'num_arrete', 'retrait', 'archived_at', 'etat_suivi'
       ];
       
@@ -2997,9 +3091,9 @@
       // NE PAS envoyer les champs de traçabilité à l'API (gérés côté client)
       const result = await sauvegarderSupabase(dFiltered);
       if(result.success) {
-        // Journaliser les changements d'avis AVANT de les écraser, puis sauvegarder les avis
-        await logAvisChanges(currentId, avis);
+        // Sauvegarder les avis
         await sauvegarderAvisSupabase(currentId, avis);
+        avisSnapshot = JSON.stringify(avis); situationChoisieManuellement = false;
         
         // Créer une entrée d'historique via l'API pour chaque changement
         if(Object.keys(changes).length > 0) {
@@ -3063,7 +3157,6 @@
         
         // Sauvegarder les avis pour le nouveau dossier
         if (newDossier.id) {
-          await logAvisChanges(newDossier.id, avis);
           await sauvegarderAvisSupabase(newDossier.id, avis);
           
           // Créer une entrée d'historique via l'API pour la création
@@ -3133,15 +3226,10 @@
         avis.forEach(avisItem => {
           const serviceKey = normalizeServiceKey(avisItem.service_name);
           if (serviceKey) {
-            if (document.getElementById('avis_card_' + serviceKey)) {
-              // Un avis pour ce service est déjà affiché (doublon en base) : on ignore celui-ci
-              console.warn('⚠️ Avis en double ignoré pour le service:', serviceKey);
-              return;
-            }
             const avisField = document.createElement('div');
             avisField.className = 'avis-card';
             avisField.id = 'avis_card_' + serviceKey;
-            const observation = avisItem.observation ? avisItem.observation : '';
+            const observation = avisItem.observation ? String(avisItem.observation).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : '';
             avisField.innerHTML = `
               <div class="avis-card-header">
                 <div class="avis-card-title">${avisServiceCatalog[serviceKey] || String(avisItem.service_name || '').trim().toUpperCase() || 'SERVICE'}</div>
@@ -3177,11 +3265,15 @@
         });
 
         console.log('✅ Avis chargés:', avis.length);
+        assurerAvisObligatoires();
+        memoriserEtatAvis();
       } else {
         console.log('Aucun avis trouvé pour ce dossier');
-        // Vider le conteneur des avis
+        // Vider le conteneur des avis, puis remettre les 4 avis obligatoires
         const container = document.getElementById('avis_container');
         container.innerHTML = '';
+        assurerAvisObligatoires();
+        memoriserEtatAvis();
       }
     } catch(e) {
       console.error('Erreur chargement avis:', e);
@@ -3412,42 +3504,6 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
     }
   }
 
-  // Journalise les changements d'avis (ajout ou modification) dans l'historique du dossier,
-  // afin que l'admin puisse voir dans Utilisateurs > Activités qui a ajouté/modifié quel avis.
-  async function logAvisChanges(dossierId, newAvis) {
-    try {
-      const response = await fetch(getApiUrl('avis') + '&method=GET&dossier_id=' + dossierId, {
-        method: 'GET',
-        headers: { 'X-User-Role': getSessionUser()?.role || 'ADMIN' }
-      });
-      const result = await response.json();
-      const oldList = (result.status === 200 && result.data) ? result.data : [];
-      const oldMap = {};
-      oldList.forEach(item => {
-        const key = normalizeServiceKey(item.service_name);
-        if(key) oldMap[key] = { avis: item.avis || '', observation: item.observation || '' };
-      });
-
-      for (const key of Object.keys(avisServiceCatalog)) {
-        const newValue = newAvis['avis_' + key] || '';
-        const newReason = newAvis['avis_' + key + '_reason'] || '';
-        if (newValue === '') continue; // avis non renseigné dans le formulaire : rien à journaliser
-
-        const old = oldMap[key] || { avis: '', observation: '' };
-        const oldCombined = old.avis + (old.observation ? ' (' + old.observation + ')' : '');
-        const newCombined = newValue + (newReason ? ' (' + newReason + ')' : '');
-
-        if (oldCombined !== newCombined) {
-          const label = 'Avis ' + (avisServiceCatalog[key] || key.toUpperCase());
-          const action = old.avis ? 'Mise à jour' : 'Ajout';
-          await createHistoryEntryAPI(dossierId, action, label, oldCombined || '-', newCombined);
-        }
-      }
-    } catch(e) {
-      console.warn('Impossible de journaliser les modifications d\'avis:', e);
-    }
-  }
-
   async function enregistrerAvisSeul() {
     const dossierId = document.getElementById('dossier_id')?.value;
     if(!dossierId) {
@@ -3456,10 +3512,9 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
     }
 
     const avis = getAvisForm();
-    // Journaliser les changements AVANT sauvegarde (pour comparer avec les anciennes valeurs)
-    await logAvisChanges(dossierId, avis);
     const result = await sauvegarderAvisSupabase(dossierId, avis);
     if(result.success) {
+      // NE PAS créer d'historique pour les avis (évite les doublons)
       toast('✅ Avis sauvegardés avec succès', 'success');
     } else {
       toast('❌ Erreur sauvegarde avis: ' + (result.message || 'Erreur inconnue'), 'error');
@@ -3707,6 +3762,100 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
     </tbody></table></div>`;
     const _cb2 = document.getElementById('count-badge'); if(_cb2) _cb2.textContent = list.length;
   }
+  window.addEventListener('load', function() {
+    const c = document.getElementById('avis_container');
+    if (c && !document.getElementById('dossier_id')?.value) assurerAvisObligatoires();
+  });
+
+  // ===== Recherche globale (barre du haut, visible sur tous les onglets) =====
+  let _rechercheGlobaleTimer = null;
+  function rechercheGlobale(q) {
+    clearTimeout(_rechercheGlobaleTimer);
+    _rechercheGlobaleTimer = setTimeout(() => _executerRechercheGlobale(q), 120);
+  }
+
+  function _executerRechercheGlobale(q) {
+    const box = document.getElementById('global_search_results');
+    if (!box) return;
+    const texte = (q || '').trim().toLowerCase();
+
+    if (texte.length < 2) {
+      box.style.display = 'none';
+      box.innerHTML = '';
+      return;
+    }
+
+    const champs = ['num_dossier', 'requerant', 'tel_requerant', 'num_parcelle', 'commune'];
+    const resultats = (dossiers || []).filter(d =>
+      champs.some(c => String(d[c] || '').toLowerCase().includes(texte))
+    ).slice(0, 8);
+
+    if (resultats.length === 0) {
+      box.innerHTML = '<div style="padding:12px; font-size:12px; color:var(--text-muted);">Aucun dossier trouvé</div>';
+      box.style.display = 'block';
+      return;
+    }
+
+    box.innerHTML = resultats.map(d => `
+      <div onclick="chargerDepuisRechercheGlobale('${escapeHtml(String(d.num_dossier || '')).replace(/'/g, "\\'")}')"
+           style="padding:10px 14px; cursor:pointer; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; gap:10px; align-items:center;"
+           onmouseover="this.style.background='var(--navy-xlight)'" onmouseout="this.style.background=''">
+        <div>
+          <div style="font-weight:600; font-size:13px;">${escapeHtml(String(d.num_dossier || ''))}</div>
+          <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(String(d.requerant || '-'))} · ${escapeHtml(String(d.commune || '-'))}</div>
+        </div>
+        <span class="status-pill status-${String(d.situation_dossier || '').toLowerCase().replace(/\s+/g,'-')}" style="font-size:10px; white-space:nowrap;">${escapeHtml(String(d.situation_dossier || ''))}</span>
+      </div>
+    `).join('');
+    box.style.display = 'block';
+  }
+
+  function fermerRechercheGlobale() {
+    const box = document.getElementById('global_search_results');
+    if (box) { box.style.display = 'none'; box.innerHTML = ''; }
+  }
+
+  function chargerDepuisRechercheGlobale(num) {
+    document.getElementById('global_search_input').value = '';
+    fermerRechercheGlobale();
+    chargerDossier(num);
+  }
+
+  document.addEventListener('click', function(e) {
+    const wrap = document.getElementById('global_search_input');
+    const box = document.getElementById('global_search_results');
+    if (!wrap || !box) return;
+    if (e.target !== wrap && !box.contains(e.target)) {
+      fermerRechercheGlobale();
+    }
+  });
+
+  // Charge le dossier dont le N° correspond exactement à ce qui est tapé, mais SEULEMENT
+  // quand la saisie est terminée (pause de 1 s, ou touche Entrée). Les suppressions de
+  // caractères ne déclenchent rien : ainsi « 230_2026 » -> « 23_2026 » ne charge pas le dossier 23.
+  let _autoChargerTimer = null;
+  function autoChargerParNumDossier(valeurTapee, ev, immediat) {
+    clearTimeout(_autoChargerTimer);
+    if (ev && ev.inputType && ev.inputType.indexOf('delete') === 0) return;
+    const lancer = () => {
+      const champ = document.getElementById('num_dossier');
+      const val = (champ ? champ.value : '').trim();
+      if (!val) return;
+      const currentId = document.getElementById('dossier_id')?.value || '';
+      const found = (dossiers || []).find(x => String(x.num_dossier || '').trim().toLowerCase() === val.toLowerCase());
+      if (found && String(found.id) !== String(currentId)) {
+        setForm(found);
+        if (champ) {
+          champ.focus();
+          champ.setSelectionRange(champ.value.length, champ.value.length);
+        }
+        toast('📂 Dossier chargé : ' + found.num_dossier, 'success');
+        logActivite('CONSULTATION', found.num_dossier);
+      }
+    };
+    if (immediat) lancer(); else _autoChargerTimer = setTimeout(lancer, 1000);
+  }
+
   function chargerDossier(num) { 
     const d = dossiers.find(x=>x.num_dossier===num); 
     if(d){ 
@@ -3996,10 +4145,255 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
       }
 
       console.log('Statistiques affichées avec succès');
+
     } catch(e) {
       console.error('Erreur dans afficherStats():', e);
     }
   }
+
+  // ===== RAPPORT PAR PÉRIODE (pour le chef) =====
+
+  function _formatDateInput(dateObj) {
+    const p = n => String(n).padStart(2, '0');
+    return dateObj.getFullYear() + '-' + p(dateObj.getMonth() + 1) + '-' + p(dateObj.getDate());
+  }
+
+  async function ouvrirRapportPeriode() {
+    document.getElementById('rp-overlay').classList.add('open');
+    // Recharger les dossiers depuis la base pour avoir les dates de rejet / retrait à jour
+    try { await chargerDossiersSupabase(); } catch (e) { console.warn('Rechargement dossiers impossible:', e); }
+    definirPeriodeRapport('semaine');
+  }
+
+  async function actualiserRapportPeriode() {
+    try { await chargerDossiersSupabase(); } catch (e) { console.warn('Rechargement dossiers impossible:', e); }
+    genererRapportPeriode();
+  }
+
+  function fermerRapportPeriode() {
+    document.getElementById('rp-overlay').classList.remove('open');
+  }
+
+  // Quand l'utilisateur saisit lui-même les dates : plus aucun raccourci n'est actif
+  function rpPeriodePerso() {
+    document.querySelectorAll('#rp-seg button').forEach(b => b.classList.remove('active'));
+    genererRapportPeriode();
+  }
+
+  // Remplit "Du" / "Au" selon le raccourci choisi
+  function definirPeriodeRapport(periode) {
+    const aujourdhui = new Date();
+    let debut, fin;
+
+    if (periode === 'semaine' || periode === 'semaine_derniere') {
+      // Lundi = début de semaine
+      const jour = aujourdhui.getDay(); // 0 = dimanche
+      const decalage = (jour === 0 ? 6 : jour - 1);
+      debut = new Date(aujourdhui);
+      debut.setDate(aujourdhui.getDate() - decalage);
+      if (periode === 'semaine_derniere') debut.setDate(debut.getDate() - 7);
+      fin = new Date(debut);
+      fin.setDate(debut.getDate() + 6);
+    } else if (periode === 'mois') {
+      debut = new Date(aujourdhui.getFullYear(), aujourdhui.getMonth(), 1);
+      fin = new Date(aujourdhui.getFullYear(), aujourdhui.getMonth() + 1, 0);
+    } else {
+      return;
+    }
+
+    document.getElementById('rapport_date_debut').value = _formatDateInput(debut);
+    document.getElementById('rapport_date_fin').value = _formatDateInput(fin);
+    document.querySelectorAll('#rp-seg button').forEach(b => b.classList.toggle('active', b.dataset.p === periode));
+    genererRapportPeriode();
+  }
+
+  let _dernierRapportPeriode = null;
+
+  const _rpFormatFr = (iso) => iso.split('-').reverse().join('/');
+
+  function _rpLignes(r) {
+    return [
+      ['Dossiers enregistrés', r.total],
+      ['Dossiers rejetés', r.rejetes],
+      ['Dossiers avec avis de la mairie', r.avisMairie],
+      ['Dossiers autorisés', r.autorises],
+      ['Dossiers envoyés en consultation au service', r.consultes]
+    ];
+  }
+
+  async function genererRapportPeriode() {
+    const debut = document.getElementById('rapport_date_debut')?.value || '';
+    const fin = document.getElementById('rapport_date_fin')?.value || '';
+    const resultBox = document.getElementById('rapport_periode_resultat');
+    const btnImprimer = document.getElementById('btn_imprimer_rapport_periode');
+
+    if (!debut || !fin) {
+      toast('Choisissez une date de début et une date de fin', 'warning');
+      return;
+    }
+    if (debut > fin) {
+      toast('La date de début doit être avant la date de fin', 'error');
+      return;
+    }
+
+    // Dossiers introduits dans la période choisie
+    const dossiersPeriode = (dossiers || []).filter(d => {
+      const di = (d.date_intro || '').toString().slice(0, 10);
+      return di && di >= debut && di <= fin;
+    });
+
+    const total = dossiersPeriode.length;
+    const compter = (statut) => dossiersPeriode.filter(d => String(d.situation_dossier || '').toUpperCase() === statut).length;
+    const dansPeriode = (dt) => !!dt && dt >= debut && dt <= fin;
+    const dateDe = (v) => (v || '').toString().slice(0, 10);
+
+    // Avis mairie : le compteur démarre dès que le dossier passe EN SIGNATURE
+    // (colonne date_en_signature, posée automatiquement par le serveur, conservée ensuite
+    // même si le dossier passe à ARRETE, etc.)
+    const avisMairie = (dossiers || []).filter(d => dansPeriode(dateDe(d.date_en_signature))).length;
+
+    // Rejets : comptés à la DATE DU REJET (colonne date_rejet, posée automatiquement par le
+    // serveur quand la situation passe à REJETE), pas à la date d'introduction.
+    const rejetes = (dossiers || []).filter(d =>
+      String(d.situation_dossier || '').toUpperCase() === 'REJETE' &&
+      dansPeriode(dateDe(d.date_rejet) || dateDe(d.date_intro))
+    ).length;
+
+    // Autorisés : dossiers dont le RETRAIT = OUI, comptés à la DATE DU RETRAIT
+    // (colonne date_retrait, posée automatiquement par le serveur).
+    const autorises = (dossiers || []).filter(d =>
+      String(d.retrait || '').toUpperCase() === 'OUI' &&
+      dansPeriode(dateDe(d.date_retrait) || dateDe(d.date_intro))
+    ).length;
+
+    // Consultations : chaque clic sur « Fiche de consultation » est daté dans le journal.
+    // On compte les dossiers DISTINCTS dont la fiche a été générée pendant la période.
+    let consultes = 0;
+    try {
+      const response = await fetch(getApiUrl('history') + '&action_filter=FICHE_CONSULTATION', {
+        headers: { 'X-User-Role': getSessionUser()?.role || 'ADMIN' }
+      });
+      const data = await response.json();
+      const activities = data.data || data || [];
+      const numsConsultes = new Set(
+        activities
+          .filter(a => String(a.action || '').toUpperCase() === 'FICHE_CONSULTATION')
+          .filter(a => dansPeriode(dateDe(a.changed_at)))
+          .map(a => a.num_dossier || a.new_value)
+          .filter(Boolean)
+      );
+      consultes = numsConsultes.size;
+    } catch (e) {
+      console.error('Erreur chargement consultations pour le rapport:', e);
+    }
+
+    _dernierRapportPeriode = { debut, fin, total, rejetes, avisMairie, autorises, consultes };
+
+    const lignes = _rpLignes(_dernierRapportPeriode)
+      .map(([lib, n]) => `<tr><td>${lib}</td><td class="n">${n}</td></tr>`).join('');
+
+    resultBox.innerHTML = `
+      <div class="rp-result">
+        <div class="rp-result-title">Période du ${_rpFormatFr(debut)} au ${_rpFormatFr(fin)}</div>
+        <table class="rp-table"><tbody>${lignes}</tbody></table>
+      </div>`;
+    if (btnImprimer) btnImprimer.disabled = false;
+  }
+
+  function imprimerRapportPeriode() {
+    if (!_dernierRapportPeriode) { toast('Générez d\'abord le rapport', 'warning'); return; }
+    const r = _dernierRapportPeriode;
+    const formatFr = _rpFormatFr;
+    const mois = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+    const auj = new Date();
+    const dateEdition = `${auj.getDate()} ${mois[auj.getMonth()]} ${auj.getFullYear()}`;
+    const lignesHtml = _rpLignes(r)
+      .map(([lib, n], i) => `<tr><td class="num">${i + 1}</td><td>${lib}</td><td class="val">${n}</td></tr>`).join('');
+
+    const w = window.open('', '_blank');
+    w.document.write(`<!DOCTYPE html>
+    <html lang="fr">
+    <head>
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>Rapport d'activité du ${formatFr(r.debut)} au ${formatFr(r.fin)}</title>
+      <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #b0b0b0; display: flex; justify-content: center; padding: 30px 10px; font-family: "Times New Roman", Times, serif; color: #000; }
+        .page { width: 210mm; min-height: 297mm; background: #fff; padding: 14mm 16mm 20mm 16mm; box-shadow: 0 4px 30px rgba(0,0,0,0.3); position: relative; }
+
+        .top-row { display: flex; justify-content: space-between; align-items: flex-start; }
+        .left-block { display: flex; flex-direction: column; align-items: center; width: 62%; }
+        .republic { font-weight: bold; font-size: 10.5pt; text-align: center; }
+        .motto { font-style: italic; font-size: 9pt; text-align: center; }
+        .tiret { text-align: center; font-size: 9pt; margin: 1px 0; }
+        .muctat-box { display: inline-block; border: 1.5px solid #000; padding: 1px 16px; margin: 3px 0; }
+        .muctat-box span { font-size: 15pt; font-weight: bold; letter-spacing: 1px; }
+        .flag { display: flex; width: 220px; height: 14px; margin: 4px auto; border: 0.5px solid #999; overflow: hidden; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .flag .g { background: #009A44; flex: 1; }
+        .flag .y { background: #FDEF42; flex: 1; display: flex; align-items: center; justify-content: center; }
+        .flag .star { color: #009A44; font-size: 9px; line-height: 1; }
+        .flag .r { background: #E31B23; flex: 1; }
+        .ministry-block { margin-top: 6px; font-size: 10pt; font-weight: bold; line-height: 1.65; text-align: center; width: 100%; }
+        .ministry-block .amp { font-weight: normal; display: block; text-align: center; }
+        .date-right { font-size: 11pt; padding-top: 4px; text-align: right; }
+
+        .title { text-align: center; color: #1565C0; font-family: Arial Black, Arial, sans-serif; font-size: 24pt; font-weight: 900; font-style: italic; letter-spacing: 1px; margin: 26px 0 8px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .subtitle { text-align: center; font-size: 12pt; margin-bottom: 28px; }
+
+        table.rapport { width: 100%; border-collapse: collapse; margin-top: 6px; }
+        table.rapport th, table.rapport td { border: 1px solid #000; padding: 11px 14px; font-size: 12pt; }
+        table.rapport th { background: #E8EEF6; text-align: left; font-weight: bold; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        table.rapport th.c, table.rapport td.num, table.rapport td.val { text-align: center; }
+        table.rapport td.num { width: 48px; }
+        table.rapport td.val { width: 110px; font-weight: bold; font-size: 14pt; }
+
+        .base { font-size: 10pt; font-style: italic; margin-top: 14px; }
+        .signature { margin-top: 56px; text-align: right; font-size: 12pt; font-weight: bold; padding-right: 20px; }
+        .signature span { display: block; font-weight: normal; font-size: 10pt; margin-top: 70px; }
+
+        @page { size: A4; margin: 0; }
+        @media print {
+          body { background: #fff; padding: 0; display: block; }
+          .page { box-shadow: none; width: 100%; min-height: auto; }
+        }
+      </style>
+    </head>
+    <body>
+      <div class="page">
+        <div class="top-row">
+          <div class="left-block">
+            <div class="republic">RÉPUBLIQUE DU SÉNÉGAL</div>
+            <div class="motto">Un Peuple – Un But – Une Foi</div>
+            <div class="tiret">--</div>
+            <div class="muctat-box"><span>MUCTAT</span></div>
+            <div class="tiret">--</div>
+            <div class="flag"><div class="g"></div><div class="y"><span class="star">★</span></div><div class="r"></div></div>
+            <div class="ministry-block">
+              Ministère de l'Urbanisme, des Collectivités Territoriales et de l'Aménagement des Territoires<br>
+              <span class="amp">--</span>
+              Division Régionale de l'Urbanisme, du Logement et de l'Hygiène Publique de Thiès
+            </div>
+          </div>
+          <div class="date-right">Thiès, le ${dateEdition}</div>
+        </div>
+
+        <div class="title">RAPPORT D'ACTIVITÉ</div>
+        <div class="subtitle">Période du <strong>${formatFr(r.debut)}</strong> au <strong>${formatFr(r.fin)}</strong></div>
+
+        <table class="rapport">
+          <thead><tr><th class="c">N°</th><th>Indicateur</th><th class="c">Nombre</th></tr></thead>
+          <tbody>${lignesHtml}</tbody>
+        </table>
+        <p class="base">Enregistrés : selon la date d'introduction ; avis mairie (entrée en signature), rejetés, autorisés (retrait) et consultations : selon la date de l'événement.</p>
+
+        <div class="signature">Le Chef de Division<span>&nbsp;</span></div>
+      </div>
+    </body></html>`);
+    w.document.close();
+    setTimeout(() => w.print(), 400);
+  }
+
   function genererPDF() {
     const d = getForm();
     if(!d.num_dossier) { toast('N° dossier requis', 'error'); return; }
@@ -4020,7 +4414,7 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
     <tr><th>Taxe Urbanisme</th><td>${d.taxe_urbanisme}</td><th>Taxe Municipale</th><td>${d.taxe_municipale}</td></tr>
     <tr><th>Situation</th><td>${d.situation_dossier}</td><th>Date signature</th><td>${d.date_signature}</td></tr>
     <tr><th>Arrêté</th><td>${d.num_arrete}</td><th>Retrait</th><td>${d.retrait}</td></tr>
-    </table><h4>Avis</h4> <table>${['urbanisme','cadastre','domaine','hygiene','mairie','sapeur','ageroute','snhlm','tourisme'].map(s => `<tr><th>${avisServiceCatalog[s] || s.toUpperCase()}</th><td>${d['avis_'+s]||''}</td></tr>`).join('')}</table>
+    </table><h4>Avis</h4> <table>${['urbanisme','cadastre','domaine','hygiene','mairie','sapeur','ageroute','snhlm','tourisme','sousprefet'].map(s => `<tr><th>${avisServiceCatalog[s] || s.toUpperCase()}</th><td>${d['avis_'+s]||''}</td></tr>`).join('')}</table>
     <script>window.addEventListener('load', function(){ setTimeout(function(){ window.focus(); }, 200); });<\/script>
 </body></html>`);
     w.document.close();
@@ -4585,41 +4979,39 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
     return { vuRowsHtml: vus.join('\n      '), propositionText };
   }
 
+  // Sauvegarde ciblée : ne persiste QUE le N° arrêté du dossier courant.
+  // Volontairement séparée de enregistrerDossier() pour ne jamais risquer
+  // de toucher au N° de dossier (num_dossier) ni aux autres champs.
+  async function sauvegarderNumArreteSeul(numArrete) {
+    const dossierId = document.getElementById('dossier_id')?.value;
+    if (!dossierId) {
+      console.warn('Dossier non encore enregistré : impossible de persister automatiquement le N° arrêté.');
+      return;
+    }
+    try {
+      const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=PUT', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-User-Role': getSessionUser()?.role || 'ADMIN'
+        },
+        body: JSON.stringify({ num_arrete: numArrete }) // uniquement ce champ
+      });
+      const result = await response.json();
+      if (result.status === 200 || result.status === 201) {
+        const idx = dossiers.findIndex(x => String(x.id) === String(dossierId));
+        if (idx >= 0) dossiers[idx].num_arrete = numArrete;
+      } else {
+        console.warn('Échec sauvegarde automatique du N° arrêté :', result.message);
+      }
+    } catch (e) {
+      console.warn('Erreur réseau lors de la sauvegarde automatique du N° arrêté :', e);
+    }
+  }
+
   async function genererArretePDF() {
     let d = getForm();
     if(!d.num_dossier) { toast('N° dossier requis', 'error'); return; }
-
-    // Auto-générer num_arrete si vide au moment de générer l'arrêté
-    if(!d.num_arrete || String(d.num_arrete).trim() === '') {
-      const anneeRef = d.date_signature ? d.date_signature.split('-')[0] : String(new Date().getFullYear());
-      const suffixe = `/${anneeRef}/DRUH/TH/nss`;
-      // Trouver le plus grand numéro séquentiel déjà attribué pour cette année
-      let maxNum = 0;
-      (dossiers || []).forEach(dd => {
-        const raw = (dd.num_arrete || '').toString();
-        if (!raw) return;
-        if (raw.endsWith(suffixe)) {
-          const seq = parseInt(raw.split('/')[0], 10);
-          if (!isNaN(seq) && seq > maxNum) maxNum = seq;
-        } else if (/^\d+$/.test(raw)) {
-          // si stocké uniquement en tant que séquence numérique
-          const seq = parseInt(raw, 10);
-          if (!isNaN(seq) && seq > maxNum) maxNum = seq;
-        }
-      });
-      const nextNum = maxNum + 1;
-      d.num_arrete = String(nextNum);
-      // Mettre à jour le champ formulaire visible
-      const elNumArrete = document.getElementById('num_arrete');
-      if (elNumArrete) elNumArrete.value = d.num_arrete;
-      // Persister la valeur (mise à jour/création via la fonction existante)
-      try {
-        await enregistrerDossier();
-        d = getForm();
-      } catch (e) {
-        console.warn('Échec sauvegarde automatique du num_arrete :', e);
-      }
-    }
 
     const civiliteValue = (d.civilite || '').trim();
     const isMadame = civiliteValue.includes('Madame');
@@ -4644,6 +5036,11 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
     const commune = d.commune || 'THIES NORD';
     const anneeSignature = d.date_signature ? d.date_signature.split('-')[0] : new Date().getFullYear();
     const dateSignatureLongue = formatDateLongue(d.date_signature);
+    const numeroDossierArrete = (d.num_dossier || document.getElementById('num_dossier')?.value || '').toString().trim();
+    // N° affiché sur l'arrêté = n° du dossier (partie avant le 1er « / ») + /ANNEE/DRUH/TH/nss
+    // Ex. dossier « 12/2026/DRUH/TH/nss » -> arrêté « N° 12/2026/DRUH/TH/nss »
+    const numSeqDossier = numeroDossierArrete.split(/[\/_]/)[0].trim();
+    const numArreteAffiche = `${numSeqDossier || '____'}/${anneeSignature}/DRUH/TH/nss`;
     const { vuRowsHtml, propositionText } = getVuBlockArrete(commune);
 
     const w = window.open('', '_blank');
@@ -4735,7 +5132,7 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
           LE MAIRE
         </div>
         <div class="right-header">
-          <div class="ligne">N° ${d.num_arrete || '____'}/${anneeSignature}/DRUH/TH/nss</div>
+          <div class="ligne">N° ${numArreteAffiche}</div>
           <div>ARRETE N°</div>
         </div>
       </div>
@@ -4826,6 +5223,9 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
       toast('Aucun service à consulter (hors Urbanisme) n\'a été ajouté dans "Avis des services"', 'warning');
       return;
     }
+
+    // Trace : ce dossier a été envoyé en consultation aux services (pour le rapport du Dashboard)
+    logActivite('FICHE_CONSULTATION', d.num_dossier, services.join(', '));
 
     const titreAutorisation = getTitreAutorisation(d);
 
@@ -5310,15 +5710,12 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
         const newValue = activity.new_value ? activity.new_value.substring(0, 20) + (activity.new_value.length > 20 ? '...' : '') : '-';
         const changedAt = new Date(activity.changed_at).toLocaleString('fr-FR');
         const champOuDetail = (activity.action === 'CONSULTATION' || activity.action === 'SCAN') ? (activity.field_name || activity.new_value || '-') : (activity.field_name || '-');
-        // Afficher le numéro de dossier (ex: 2026/00123) plutôt que l'id interne
-        const dossierRef = dossiers.find(x => String(x.id) === String(activity.dossier_id));
-        const dossierLabel = dossierRef?.num_dossier || activity.dossier_id || '-';
         
         html += `<tr>
           <td><strong>${activity.user_id}</strong></td>
           <td>${changedAt}</td>
           <td>${actionEmoji} ${activity.action}</td>
-          <td>${dossierLabel}</td>
+          <td>${activity.dossier_id || '-'}</td>
           <td>${champOuDetail}</td>
           <td style="font-size: 10px;">${(activity.action === 'CONSULTATION' || activity.action === 'SCAN') ? '-' : `<code>${oldValue}</code> → <code>${newValue}</code>`}</td>
         </tr>`;
@@ -6312,5 +6709,62 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
   </div>
 </div>
 
+
+<!-- ===== MODAL : RAPPORT D'ACTIVITÉ ===== -->
+<style>
+  .rp-overlay { position:fixed; inset:0; background:rgba(11,28,48,.55); z-index:10000; display:none; align-items:center; justify-content:center; padding:16px; }
+  .rp-overlay.open { display:flex; }
+  .rp-card { background:#fff; width:640px; max-width:100%; max-height:92vh; overflow:auto; border-radius:12px; box-shadow:0 20px 60px rgba(0,0,0,.3); }
+  .rp-head { display:flex; align-items:center; justify-content:space-between; padding:18px 24px; border-bottom:1px solid var(--border); }
+  .rp-head h3 { margin:0; font-size:16px; color:var(--navy); font-weight:700; }
+  .rp-head p { margin:2px 0 0; font-size:12px; color:var(--text-muted); }
+  .rp-close { border:none; background:none; font-size:18px; cursor:pointer; color:var(--text-muted); padding:4px 8px; border-radius:6px; }
+  .rp-close:hover { background:var(--surface-soft); }
+  .rp-body { padding:20px 24px; }
+  .rp-seg { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; margin-bottom:16px; }
+  .rp-seg button { border:none; background:#fff; padding:8px 16px; font-size:12px; font-weight:600; color:var(--text-secondary); cursor:pointer; border-right:1px solid var(--border); }
+  .rp-seg button:last-child { border-right:none; }
+  .rp-seg button:hover { background:var(--navy-xlight); }
+  .rp-seg button.active { background:var(--navy); color:#fff; }
+  .rp-dates { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; }
+  .rp-dates .field { margin:0; }
+  .rp-note { font-size:11px; color:var(--text-muted); margin-top:10px; }
+  .rp-result { margin-top:20px; border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+  .rp-result-title { padding:12px 16px; background:var(--surface-soft); border-bottom:1px solid var(--border); font-size:12px; font-weight:600; color:var(--navy); }
+  .rp-table { width:100%; border-collapse:collapse; }
+  .rp-table td { padding:12px 16px; font-size:13px; border-bottom:1px solid var(--border-light); color:var(--text); }
+  .rp-table tr:last-child td { border-bottom:none; }
+  .rp-table td.n { text-align:right; font-weight:700; font-size:15px; color:var(--navy); width:90px; font-variant-numeric:tabular-nums; }
+  .rp-foot { display:flex; justify-content:flex-end; gap:8px; padding:14px 24px; border-top:1px solid var(--border); background:var(--surface-alt); border-radius:0 0 12px 12px; }
+</style>
+<div id="rp-overlay" class="rp-overlay" onclick="if(event.target===this)fermerRapportPeriode()">
+  <div class="rp-card" role="dialog" aria-modal="true" aria-labelledby="rp-titre">
+    <div class="rp-head">
+      <div>
+        <h3 id="rp-titre">Rapport d'activité</h3>
+        <p>Division Régionale de l'Urbanisme, du Logement et de l'Hygiène Publique de Thiès</p>
+      </div>
+      <button type="button" class="rp-close" onclick="fermerRapportPeriode()" aria-label="Fermer">✕</button>
+    </div>
+    <div class="rp-body">
+      <div class="rp-seg" id="rp-seg">
+        <button type="button" data-p="semaine" onclick="definirPeriodeRapport('semaine')">Cette semaine</button>
+        <button type="button" data-p="semaine_derniere" onclick="definirPeriodeRapport('semaine_derniere')">Semaine dernière</button>
+        <button type="button" data-p="mois" onclick="definirPeriodeRapport('mois')">Ce mois-ci</button>
+      </div>
+      <div class="rp-dates">
+        <div class="field"><label>Du</label><input type="date" id="rapport_date_debut" onchange="rpPeriodePerso()"></div>
+        <div class="field"><label>Au</label><input type="date" id="rapport_date_fin" onchange="rpPeriodePerso()"></div>
+        <button type="button" class="btn btn-primary" onclick="actualiserRapportPeriode()">Actualiser</button>
+      </div>
+      <div class="rp-note">Dossiers enregistrés : <strong>date d'introduction</strong>. Avis mairie (entrée en signature), rejets, autorisés (retrait) et consultations : <strong>date de l'événement</strong>.</div>
+      <div id="rapport_periode_resultat"></div>
+    </div>
+    <div class="rp-foot">
+      <button type="button" class="btn btn-outline" onclick="fermerRapportPeriode()">Fermer</button>
+      <button type="button" class="btn btn-primary" id="btn_imprimer_rapport_periode" onclick="imprimerRapportPeriode()">Imprimer / PDF</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>

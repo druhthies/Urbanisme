@@ -510,10 +510,16 @@
         return null;
       }
       
-      if(user.role !== 'CONSULTANT') {
-        console.error('Rôle incorrecte:', user.role, '(attendu: CONSULTANT)');
+      if(!['ADMIN', 'AGENT', 'CONSULTANT'].includes(String(user.role || '').toUpperCase())) {
+        console.error('Rôle incorrecte:', user.role, '(attendu: ADMIN/AGENT/CONSULTANT)');
         clearSession();
         window.location.href = 'index.html';
+        return null;
+      }
+
+      if(String(user.role || '').toUpperCase() !== 'CONSULTANT') {
+        console.log('✅ Rôle non-consultant détecté; redirection vers la page unique');
+        window.location.href = 'admin.html';
         return null;
       }
       

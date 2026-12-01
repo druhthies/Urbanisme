@@ -266,3 +266,23 @@ ALTER TABLE dossiers ADD COLUMN IF NOT EXISTS demeurant VARCHAR(255);
 -- ===================================================================
 -- FIN DU SCRIPT - PostgreSQL
 -- ===================================================================
+
+-- ===================================================================
+-- MIGRATION : dates de rejet et de retrait (rapport d'activité)
+-- À exécuter UNE FOIS dans Supabase > SQL Editor
+-- ===================================================================
+ALTER TABLE dossiers ADD COLUMN IF NOT EXISTS date_rejet DATE;
+ALTER TABLE dossiers ADD COLUMN IF NOT EXISTS date_retrait DATE;
+CREATE INDEX IF NOT EXISTS idx_date_rejet ON dossiers(date_rejet);
+CREATE INDEX IF NOT EXISTS idx_date_retrait ON dossiers(date_retrait);
+
+-- Anciens dossiers : on initialise avec la date d'introduction (à corriger à la main si besoin)
+UPDATE dossiers SET date_rejet = date_intro   WHERE situation_dossier = 'REJETE' AND date_rejet IS NULL;
+UPDATE dossiers SET date_retrait = date_intro WHERE retrait = 'OUI'              AND date_retrait IS NULL;
+
+-- Date d'entrée en signature (compteur « Avis de la mairie » du rapport)
+ALTER TABLE dossiers ADD COLUMN IF NOT EXISTS date_en_signature DATE;
+CREATE INDEX IF NOT EXISTS idx_date_en_signature ON dossiers(date_en_signature);
+-- Anciens dossiers déjà passés en signature (en signature, arrêtés ou retirés)
+UPDATE dossiers SET date_en_signature = date_intro
+WHERE date_en_signature IS NULL AND (situation_dossier IN ('EN SIGNATURE','ARRETE') OR retrait = 'OUI');
