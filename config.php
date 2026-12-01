@@ -63,7 +63,7 @@ define('IS_ON_NAS', $isOnNAS);
 // Permet de garder le reste de l'application sur le NAS tout en pointant le QR
 // vers une URL publique distincte quand elle est configurée.
 if (!defined('PUBLIC_SUIVI_BASE_URL')) {
-    define('PUBLIC_SUIVI_BASE_URL', getenv('PUBLIC_SUIVI_BASE_URL') ?: 'https://dossierpermis.onrender.com');
+    define('PUBLIC_SUIVI_BASE_URL', getenv('PUBLIC_SUIVI_BASE_URL') ?: 'https://druhthies.github.io/Urbanisme');
 }
 
 // ===================================================================

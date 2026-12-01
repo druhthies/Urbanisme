@@ -533,6 +533,11 @@
   </div>
 
   <script>
+    // Sur GitHub Pages (site statique, sans PHP), l'API est appelée sur le serveur de l'application.
+    // Modifiable via window.MUCTAT_API_BASE si le serveur change.
+    const API_BASE = window.MUCTAT_API_BASE
+      || (location.hostname.endsWith('github.io') ? 'https://dossierpermis.onrender.com' : '.');
+    const API_URL = API_BASE.replace(/\/+$/, '') + '/api/index.php';
     function getQueryParam(name) {
       const params = new URLSearchParams(window.location.search);
       return params.get(name);
@@ -710,7 +715,7 @@
 
     async function fetchHistory(dossierId) {
       try {
-        const response = await fetch(`./api/index.php?route=history/${encodeURIComponent(dossierId)}`);
+        const response = await fetch(`${API_URL}?route=history/${encodeURIComponent(dossierId)}`);
         if (!response.ok) {
           return null;
         }
@@ -723,7 +728,7 @@
 
     async function fetchAvis(dossierId) {
       try {
-        const response = await fetch(`./api/index.php?route=avis&dossier_id=${encodeURIComponent(dossierId)}`);
+        const response = await fetch(`${API_URL}?route=avis&dossier_id=${encodeURIComponent(dossierId)}`);
         if (!response.ok) {
           return null;
         }
@@ -736,7 +741,7 @@
 
     async function traceConsultationSuivi(num) {
       try {
-        await fetch('./api/index.php?action=log_activite', {
+        await fetch(API_URL + '?action=log_activite', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -752,7 +757,7 @@
     }
 
     async function loadDossier(num) {
-      const response = await fetch(`./api/index.php?route=dossiers&num_dossier=${encodeURIComponent(num)}`);
+      const response = await fetch(`${API_URL}?route=dossiers&num_dossier=${encodeURIComponent(num)}`);
       if (!response.ok) {
         showNotFound(num);
         return;

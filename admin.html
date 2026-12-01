@@ -2836,9 +2836,10 @@
     const select = document.getElementById('avis_' + service);
     const card = document.getElementById('avis_card_' + service);
     if (!noteWrap || !select) return;
-    // Sous-préfet : il rédige toujours son avis ; autres services : motif seulement si Défavorable
+    // Le champ de commentaire n'apparaît que si l'avis est Défavorable
+    // (pour le sous-préfet : il y rédige son avis)
     const estSousPrefet = service === 'sousprefet';
-    noteWrap.style.display = (estSousPrefet || select.value === 'Defavorable') ? 'flex' : 'none';
+    noteWrap.style.display = select.value === 'Defavorable' ? 'flex' : 'none';
     const noteLabel = noteWrap.querySelector('label');
     const noteInput = noteWrap.querySelector('input');
     if (noteLabel) noteLabel.textContent = estSousPrefet ? 'Avis du sous-préfet' : 'Motif / commentaire';
@@ -4454,7 +4455,8 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
 
     const dateDepot = new Date().toLocaleDateString('fr-FR');
     const numeroRecu = d.num_dossier;
-    const baseAppUrl = normalizeBaseUrl(await getPublicSuiviBaseUrl()) || normalizeBaseUrl(window.location.origin + (window.location.pathname.includes('/web/') ? '/web' : ''));
+    // Le QR code du récépissé pointe vers la page de suivi publique hébergée sur GitHub Pages
+    const baseAppUrl = 'https://druhthies.github.io/Urbanisme';
     const suiviUrl = baseAppUrl + '/suivi.html?dossier=' + encodeURIComponent(d.num_dossier);
     const qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=' + encodeURIComponent(suiviUrl);
 
