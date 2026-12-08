@@ -606,6 +606,21 @@
       return '';
     }
 
+    // Vrai si tous les autres services ont rendu un avis favorable et que
+    // seul l'Urbanisme (dernier service) n'a pas encore donné le sien.
+    function estEnAttenteAvisUrbanisme(avisList) {
+      if (!Array.isArray(avisList) || avisList.length === 0) return false;
+      const norm = a => String(a.service_name || '').trim().toLowerCase().replace(/[^a-z]/g, '');
+      const val = a => String(a.avis || '').trim().toLowerCase();
+      const urba = avisList.filter(a => norm(a) === 'urbanisme');
+      const autres = avisList.filter(a => norm(a) !== 'urbanisme');
+      if (autres.length === 0) return false;
+      const autresOk = autres.every(a => val(a) === 'favorable' || val(a) === 'n/a');
+      const aucunFavorableReel = autres.every(a => val(a) !== 'favorable');
+      const urbaPasFavorable = urba.length === 0 || urba.every(a => val(a) === 'en attente' || val(a) === '');
+      return autresOk && !aucunFavorableReel && urbaPasFavorable;
+    }
+
     function renderAvisSection(avisList) {
       if (!Array.isArray(avisList) || avisList.length === 0) {
         // Aucun avis encore saisi : dossier nouvellement créé, en attente
@@ -653,6 +668,12 @@
           </div>
         </div>
       `;
+
+      // Tous les autres services sont favorables : il ne reste que l'Urbanisme
+      if (estEnAttenteAvisUrbanisme(avisList)) {
+        html += `<div class="status-banner is-warning fade-in delay-1">⏳ Avis de l’Urbanisme en cours : tous les autres services ont donné un avis favorable</div>`;
+        return html;
+      }
 
       // Cas idéal : tout est favorable
       if (avisDefavorables.length === 0 && avisEnAttente.length === 0) {
@@ -780,6 +801,7 @@
           <p>Voici la fiche de suivi du dossier. Elle présente la situation actuelle, les informations principales et les avis des services consultés.</p>
           <div style="margin-top: 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center;">
             ${renderStatusBadge(d.situation_dossier)}
+            <span id="badge-urbanisme"></span>
           </div>
         </div>
 
@@ -800,6 +822,7 @@
             <h3>Description du projet</h3>
             <p>${d.usage || 'Usage inconnu'}</p>
             <small>${d.nb_niveaux === 0 || d.nb_niveaux === '0' ? '0 niveaux' : (d.nb_niveaux ? d.nb_niveaux + ' niveaux' : 'Niveaux non indiqués')}</small>
+            ${parseInt(d.nb_sous_sol, 10) > 0 ? `<small>Avec sous-sol</small>` : ''}
             <small>Surface parcelle : ${d.superficie_parcelle ? d.superficie_parcelle + ' m²' : '—'}</small>
             <small>Surface bâtie : ${d.superficie_batie ? d.superficie_batie + ' m²' : '—'}</small>
           </div>
@@ -836,6 +859,9 @@
         const avisContent = document.getElementById('avis-content');
         avisContent.innerHTML = `<h2>Avis des services et points de blocage</h2>${renderAvisSection(avis)}`;
         animateProgressBars(avisContent);
+        if (estEnAttenteAvisUrbanisme(avis)) {
+          document.getElementById('badge-urbanisme').innerHTML = '<span class="status-badge status-en-instruction"><span class="dot"></span>Avis Urbanisme en cours</span>';
+        }
       } else {
         document.getElementById('avis-content').innerHTML = `
           <h2>Avis des services et points de blocage</h2>

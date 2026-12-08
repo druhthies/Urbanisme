@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS dossiers (
   superficie_parcelle DECIMAL(10, 2),
   superficie_batie DECIMAL(10, 2),
   nb_niveaux VARCHAR(10), -- Changé de INT à VARCHAR pour RDC, R+1, etc.
+  nb_sous_sol VARCHAR(10), -- Optionnel : nombre de sous-sols (vide = aucun)
   usage VARCHAR(50),
   type_demande VARCHAR(30), -- CONSTRUCTION, EXTENSION, TRANSFORMATION, SURELEVATION, TRANSFORMATION_SURELEVATION
   usage_actuel VARCHAR(50), -- Pour transformation

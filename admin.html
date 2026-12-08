@@ -896,6 +896,7 @@
     display: flex; align-items: center; justify-content: center;
   }
   .assistant-send-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; }
+  .activity-row-link:hover { background: rgba(26,54,93,0.08); }
 </style>
 
 </head>
@@ -989,6 +990,7 @@
           <div class="field"><label>Superficie parcelle (m²)</label><input type="text" id="superficie_parcelle"></div>
           <div class="field"><label>Superficie bâtie (m²)</label><input type="text" id="superficie_batie"></div>
           <div class="field"><label>Nombre de niveaux</label><select id="nb_niveaux"><option value="">-- Sélection --</option><option value="0">RDC</option><option value="1">R+1</option><option value="2">R+2</option><option value="3">R+3</option><option value="4">R+4</option><option value="5">R+5</option><option value="6">R+6</option><option value="7">R+7</option><option value="8">R+8</option><option value="9">R+9</option><option value="10">R+10</option></select></div>
+          <div class="field"><label>Sous-sol</label><select id="nb_sous_sol"><option value="">Aucun</option><option value="1">Sous-sol</option></select></div>
           <div class="field"><label>USAGE</label>
             <div style="display:flex; gap:8px; align-items:center;">
               <select id="usage" style="flex:1;"></select>
@@ -2406,6 +2408,7 @@
       superficie_existante: toNumber(v('superficie_existante')),
       superficie_extension: toNumber(v('superficie_extension')),
       nb_niveaux: toNumber(v('nb_niveaux')),
+      nb_sous_sol: toNumber(v('nb_sous_sol')),
       usage: v('usage'),
       type_demande: v('type_demande'),
       usage_actuel: v('usage_actuel'),
@@ -2437,7 +2440,7 @@
   function setForm(d) {
     // Charger les données du dossier
     const dossierFields = ['ordre','num_dossier','date_intro','num_parcelle','commune','lotissement','civilite','requerant','tel_requerant','profession','date_naissance','lieu_naissance','demeurant','depose_par','nom_deposant',
-      'superficie_parcelle','superficie_batie','superficie_existante','superficie_extension','nb_niveaux','usage','type_demande','usage_actuel','usage_souhaite','niveau_transformation','nb_niveaux_actuel','nb_niveaux_apres','num_arrete_origine','date_arrete_origine',
+      'superficie_parcelle','superficie_batie','superficie_existante','superficie_extension','nb_niveaux','nb_sous_sol','usage','type_demande','usage_actuel','usage_souhaite','niveau_transformation','nb_niveaux_actuel','nb_niveaux_apres','num_arrete_origine','date_arrete_origine',
       'taxe_urbanisme','taxe_municipale','autres_taxes',
       'situation_dossier','date_transmission','date_signature','num_arrete','retrait','archived_at','ia','etat_suivi'];
     dossierFields.forEach(f => {
@@ -2507,7 +2510,7 @@
   }
   function resetForm() {
     const fields = ['ordre','num_dossier','date_intro','num_parcelle','commune','lotissement','civilite','requerant','tel_requerant','profession','date_naissance','lieu_naissance','demeurant','depose_par','nom_deposant','representant',
-      'superficie_parcelle','superficie_batie','superficie_existante','superficie_extension','superficie_batie_totale_extension','nb_niveaux','usage','type_demande','usage_actuel','usage_souhaite','niveau_transformation','nb_niveaux_actuel','nb_niveaux_apres','num_arrete_origine','date_arrete_origine','date_expiration_origine',
+      'superficie_parcelle','superficie_batie','superficie_existante','superficie_extension','superficie_batie_totale_extension','nb_niveaux','nb_sous_sol','usage','type_demande','usage_actuel','usage_souhaite','niveau_transformation','nb_niveaux_actuel','nb_niveaux_apres','num_arrete_origine','date_arrete_origine','date_expiration_origine',
       'taxe_urbanisme','taxe_municipale','autres_taxes',
       'situation_dossier','date_transmission','date_signature','num_arrete','retrait','archived_at','ia','etat_suivi'];
     fields.forEach(f => { if(document.getElementById(f)) document.getElementById(f).value = ''; });
@@ -4411,7 +4414,7 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
     <tr><th>Commune</th><td>${d.commune}</td><th>Lotissement</th><td>${d.lotissement}</td></tr>
     <tr><th>Requérant</th><td>${d.requerant}</td><th>Tél</th><td>${d.tel_requerant}</td></tr>
     <tr><th>Superficie parcelle</th><td>${d.superficie_parcelle}</td><th>Superficie bâtie</th><td>${d.superficie_batie}</td></tr>
-    <tr><th>Niveaux</th><td>${d.nb_niveaux === 0 || d.nb_niveaux === '0' ? 'RDC' : (d.nb_niveaux ? 'R+' + d.nb_niveaux : '')}</td><th>Usage</th><td>${d.usage}</td></tr>
+    <tr><th>Niveaux</th><td>${formatNiveauxAvecSousSol(d)}</td><th>Usage</th><td>${d.usage}</td></tr>
     <tr><th>Taxe Urbanisme</th><td>${d.taxe_urbanisme}</td><th>Taxe Municipale</th><td>${d.taxe_municipale}</td></tr>
     <tr><th>Situation</th><td>${d.situation_dossier}</td><th>Date signature</th><td>${d.date_signature}</td></tr>
     <tr><th>Arrêté</th><td>${d.num_arrete}</td><th>Retrait</th><td>${d.retrait}</td></tr>
@@ -4787,7 +4790,7 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
           <span class="arrow">►</span>
           <span>
             <span class="lbl">De construire :</span>
-            <span class="val">Un bâtiment ${d.nb_niveaux === '0' || d.nb_niveaux === 0 ? 'RDC' : 'R+' + (d.nb_niveaux || '4')} à usage ${d.usage || 'habitation et commerce'}</span>
+            <span class="val">Un bâtiment ${(parseInt(d.nb_sous_sol,10) > 0) ? formatNiveauxAvecSousSol(d) : (d.nb_niveaux === '0' || d.nb_niveaux === 0 ? 'RDC' : 'R+' + (d.nb_niveaux || '4'))} à usage ${d.usage || 'habitation et commerce'}</span>
           </span>
         </div>` : ''}
         ${d.type_demande === 'TRANSFORMATION' ? `
@@ -4880,6 +4883,15 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
   // ===================================================================
   // ARRÊTÉ D'AUTORISATION DE CONSTRUIRE (Article 1er : état civil du requérant)
   // ===================================================================
+  // Texte "R+3 avec 2 sous-sols" (le sous-sol est optionnel)
+  function formatNiveauxAvecSousSol(d) {
+    const n = d.nb_niveaux;
+    const base = (n === 0 || n === '0') ? 'RDC' : (n ? 'R+' + n : '');
+    const ss = parseInt(d.nb_sous_sol, 10) > 0;
+    if (!ss) return base;
+    return base ? base + ' avec sous-sol' : 'Sous-sol';
+  }
+
   function getTravauxArreteText(d) {
     const niv = (n) => (n === '0' || n === 0) ? 'RDC' : ('R+' + (n || '1'));
     const usage = d.usage || 'habitation et commerce';
@@ -4895,7 +4907,8 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
       case 'RENOUVELLEMENT':
         return `de renouveler l'autorisation de construire n° ${d.num_arrete_origine || '-'} du ${d.date_arrete_origine ? d.date_arrete_origine.split('-').reverse().join('/') : '-'}, à usage ${usage}`;
       default:
-        return `de construire un bâtiment ${niv(d.nb_niveaux)} à usage ${usage}`;
+        const ssTxt = (parseInt(d.nb_sous_sol, 10) > 0) ? ' avec sous-sol' : '';
+        return `de construire un bâtiment ${niv(d.nb_niveaux)}${ssTxt} à usage ${usage}`;
     }
   }
 
@@ -5677,6 +5690,16 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
     }
   }
 
+  // Ouvre le dossier (par son id interne) depuis le journal d'activités
+  function ouvrirDossierDepuisActivite(dossierId) {
+    const d = (dossiers || []).find(x => String(x.id) === String(dossierId));
+    if (!d) { toast('Dossier introuvable (peut-être supprimé ou archivé)', 'error'); return; }
+    setForm(d);
+    showTab('saisie');
+    toast('📂 Dossier ouvert : ' + d.num_dossier, 'success');
+    logActivite('CONSULTATION', d.num_dossier);
+  }
+
   async function afficherActivitesUtilisateurs() {
     try {
       const userFilter = document.getElementById('activity_user_filter')?.value || '';
@@ -5713,11 +5736,17 @@ const response = await fetch(getApiUrl(`dossiers/${dossierId}`) + '&method=DELET
         const changedAt = new Date(activity.changed_at).toLocaleString('fr-FR');
         const champOuDetail = (activity.action === 'CONSULTATION' || activity.action === 'SCAN') ? (activity.field_name || activity.new_value || '-') : (activity.field_name || '-');
         
-        html += `<tr>
+        // dossier_id = identifiant interne : on affiche le vrai numéro de dossier
+        const dossierLie = (typeof dossiers !== 'undefined' && activity.dossier_id)
+          ? dossiers.find(x => String(x.id) === String(activity.dossier_id)) : null;
+        const numAffiche = dossierLie ? dossierLie.num_dossier : (activity.dossier_id ? '#' + activity.dossier_id + ' (introuvable)' : '-');
+        const cliquable = !!dossierLie;
+
+        html += `<tr ${cliquable ? `class="activity-row-link" style="cursor:pointer;" title="Ouvrir le dossier ${numAffiche}" onclick="ouvrirDossierDepuisActivite('${activity.dossier_id}')"` : ''}>
           <td><strong>${activity.user_id}</strong></td>
           <td>${changedAt}</td>
           <td>${actionEmoji} ${activity.action}</td>
-          <td>${activity.dossier_id || '-'}</td>
+          <td>${cliquable ? `<a href="javascript:void(0)" style="color:var(--navy);font-weight:700;text-decoration:underline;" onclick="event.stopPropagation(); ouvrirDossierDepuisActivite('${activity.dossier_id}')">${numAffiche}</a>` : numAffiche}</td>
           <td>${champOuDetail}</td>
           <td style="font-size: 10px;">${(activity.action === 'CONSULTATION' || activity.action === 'SCAN') ? '-' : `<code>${oldValue}</code> → <code>${newValue}</code>`}</td>
         </tr>`;

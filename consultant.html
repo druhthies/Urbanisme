@@ -355,6 +355,7 @@
           <div class="field"><label>Superficie parcelle (m²)</label><div class="field-value" id="detail_superficie_parcelle">-</div></div>
           <div class="field"><label>Superficie bâtie (m²)</label><div class="field-value" id="detail_superficie_batie">-</div></div>
           <div class="field"><label>Nbre de niveaux</label><div class="field-value" id="detail_nb_niveaux">-</div></div>
+          <div class="field"><label>Sous-sol</label><div class="field-value" id="detail_nb_sous_sol">-</div></div>
           <div class="field"><label>USAGE</label><div class="field-value" id="detail_usage">-</div></div>
         </div>
 
@@ -651,6 +652,7 @@
     document.getElementById('detail_superficie_parcelle').textContent = (d.superficie_parcelle || '-') + (d.superficie_parcelle ? ' m²' : '');
     document.getElementById('detail_superficie_batie').textContent = (d.superficie_batie || '-') + (d.superficie_batie ? ' m²' : '');
     document.getElementById('detail_nb_niveaux').textContent = (d.nb_niveaux === 0 || d.nb_niveaux === '0') ? '0' : (d.nb_niveaux || '-');
+    document.getElementById('detail_nb_sous_sol').textContent = parseInt(d.nb_sous_sol, 10) > 0 ? 'Oui' : 'Aucun';
     document.getElementById('detail_usage').textContent = d.usage || '-';
     document.getElementById('detail_taxe_urbanisme').textContent = d.taxe_urbanisme ? (d.taxe_urbanisme + ' FCFA') : '-';
     document.getElementById('detail_taxe_municipale').textContent = d.taxe_municipale ? (d.taxe_municipale + ' FCFA') : '-';
